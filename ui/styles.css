@@ -205,6 +205,7 @@ input[type="checkbox"] { accent-color: var(--red); width: 15px; height: 15px; }
   font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; font-weight: 600;
 }
 .side-item {
+  flex-shrink: 0;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   width: 100%;
   height: 34px;
@@ -255,6 +256,8 @@ input[type="checkbox"] { accent-color: var(--red); width: 15px; height: 15px; }
   padding: 16px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--card), 1fr));
+  /* rows sized by their content: without this WebKitGTK squeezes many rows into the visible height */
+  grid-auto-rows: max-content;
   gap: 14px;
   align-content: start;
 }
@@ -319,6 +322,7 @@ input[type="checkbox"] { accent-color: var(--red); width: 15px; height: 15px; }
 .queue-filter { padding: 6px 12px 2px; }
 .queue-filter select { width: 100%; }
 .q-item {
+  flex-shrink: 0;
   display: flex; gap: 10px; align-items: center;
   padding: 6px; border-radius: var(--radius-sm);
   cursor: pointer; border: 1px solid transparent;

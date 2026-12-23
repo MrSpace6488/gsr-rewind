@@ -6,6 +6,7 @@ mod config;
 mod games;
 mod library;
 mod media;
+mod mediaserver;
 mod recorder;
 
 use config::{Settings, load_json, save_json, which};
@@ -37,6 +38,7 @@ pub struct AppState {
     tray_toggle: Mutex<Option<MenuItem<Wry>>>,
     last_status: Mutex<Option<RecorderStatus>>,
     restarts: AtomicU32,
+    media: mediaserver::MediaServer,
 }
 
 impl AppState {
@@ -144,11 +146,10 @@ fn start_recorder(app: &AppHandle) -> Result<(), String> {
     r
 }
 
-/// Lets the webview load media (videos, thumbnails) from the clips folder and our cache only.
+/// The media server may serve files from the clips folder and our cache only.
 fn allow_media_dirs(app: &AppHandle) {
-    let scope = app.asset_protocol_scope();
-    let _ = scope.allow_directory(app.state::<AppState>().root(), true);
-    let _ = scope.allow_directory(config::cache_dir(), true);
+    let st = app.state::<AppState>();
+    st.media.set_roots(vec![st.root(), config::cache_dir()]);
 }
 
 // ---------------------------------------------------------------- folder watcher
@@ -363,6 +364,12 @@ async fn system_info() -> SystemInfo {
     })
     .await
     .unwrap()
+}
+
+/// Base URL of the loopback media server; files are at `{base}/f{absolute path}`.
+#[tauri::command]
+fn media_base(st: St) -> String {
+    st.media.base.clone()
 }
 
 #[tauri::command]
@@ -699,6 +706,7 @@ fn main() {
         tray_toggle: Mutex::new(None),
         last_status: Mutex::new(None),
         restarts: AtomicU32::new(0),
+        media: mediaserver::MediaServer::start().expect("could not start the local media server"),
     };
 
     tauri::Builder::default()
@@ -793,7 +801,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            get_settings, default_settings, save_settings, system_info, test_sound, set_autostart, disable_legacy_autostart,
+            get_settings, default_settings, save_settings, system_info, media_base, test_sound, set_autostart, disable_legacy_autostart,
             recorder_status, recorder_start, recorder_stop, recorder_restart, recorder_take_over, recorder_save,
             current_game, detect_now, list_processes,
             library_scan, thumbnail, filmstrip, probe, keyframes, move_clips, rename_clip, trash_clips,

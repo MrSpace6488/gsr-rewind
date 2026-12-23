@@ -4,7 +4,9 @@
 const T = window.__TAURI__;
 const invoke = T.core.invoke;
 const listen = T.event.listen;
-const fileSrc = (p) => T.core.convertFileSrc(p);
+let mediaBase = '';
+// Files are served by Rewind's loopback media server (proper HTTP range streaming).
+const fileSrc = (p) => mediaBase + '/f' + p.split('/').map(encodeURIComponent).join('/');
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1077,6 +1079,7 @@ listen('trim-progress', (e) => {
 // ------------------------------------------------------------------ boot
 (async function boot() {
   try {
+    mediaBase = await invoke('media_base');
     state.settings = await invoke('get_settings');
     state.status = await invoke('recorder_status');
     state.game = await invoke('current_game');
