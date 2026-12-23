@@ -190,11 +190,14 @@ pub struct AppSettings {
     pub sound_volume: f32,
     /// Custom sound file; empty = built-in chime.
     pub sound_file: String,
+    /// The save shortcut is registered through the GlobalShortcuts portal. Off until the
+    /// user sets it up once, so the first login doesn't pop up a desktop dialog.
+    pub portal_hotkey: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { close_to_tray: true, notifications: true, sound: true, sound_volume: 0.6, sound_file: String::new() }
+        Self { close_to_tray: true, notifications: true, sound: true, sound_volume: 0.6, sound_file: String::new(), portal_hotkey: false }
     }
 }
 

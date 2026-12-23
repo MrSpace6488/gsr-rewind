@@ -97,17 +97,27 @@ If an older script also starts gpu-screen-recorder at login, Rewind detects it a
 
 ### Saving a clip (hotkey)
 
-On Wayland, apps can't grab global keys, so bind this command to a key in your desktop's shortcut settings:
+**Settings → Saving clips → Save shortcut → Set shortcut…** registers a "Save replay"
+action with your desktop through the XDG GlobalShortcuts portal. Your desktop shows its own
+dialog to pick the key, and Rewind shows the key you chose. Use **Change…** to pick a
+different one. This works on KDE Plasma 6, GNOME 48+ and Hyprland, and in games too.
+
+On desktops without the portal, **Open shortcut settings** launches your desktop's keyboard
+settings (Xfce, MATE, Cinnamon, LXQt, …). Bind this command there:
 
 ```
 gsr-rewind --save
 ```
 
-- **KDE:** System Settings → Keyboard → Shortcuts → Add New → Command
-- **GNOME:** Settings → Keyboard → Custom Shortcuts
-- **Hyprland:** `bind = , F8, exec, gsr-rewind --save`
+On tiling WMs, Rewind shows the config line to add, e.g. Hyprland
+`bind = , F8, exec, gsr-rewind --save` or Sway/i3 `bindsym F8 exec gsr-rewind --save`.
 
-`--save` signals the recorder (SIGUSR1) and returns at once. Rewind picks up the new file, detects the game and files it.
+`--save` signals the recorder (SIGUSR1) and returns at once. Rewind picks up the new file,
+detects the game and files it.
+
+> The portal identifies Rewind by its desktop file `io.github.gsrrewind.desktop`, which
+> `install.sh` and the Arch package install. Run from a build folder without it, the
+> shortcut can't be registered.
 
 ### Capture on GNOME / without KMS access
 

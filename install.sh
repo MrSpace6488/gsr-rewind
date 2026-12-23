@@ -12,7 +12,7 @@ ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
 
 if [[ "${1:-}" == "--uninstall" ]]; then
   pkill -x gsr-rewind 2>/dev/null || true
-  rm -f "$BIN" "$APPS/gsr-rewind.desktop" \
+  rm -f "$BIN" "$APPS/io.github.gsrrewind.desktop" "$APPS/gsr-rewind.desktop" \
         "$ICONS/32x32/apps/gsr-rewind.png" "$ICONS/128x128/apps/gsr-rewind.png" \
         "$ICONS/256x256/apps/gsr-rewind.png" "$ICONS/scalable/apps/gsr-rewind.svg" \
         "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/gsr-rewind.desktop"
@@ -32,7 +32,8 @@ install -Dm644 icons/128x128.png "$ICONS/128x128/apps/gsr-rewind.png"
 install -Dm644 icons/icon.png    "$ICONS/256x256/apps/gsr-rewind.png"
 install -Dm644 icons/icon.svg    "$ICONS/scalable/apps/gsr-rewind.svg"
 mkdir -p "$APPS"
-cat > "$APPS/gsr-rewind.desktop" <<DESKTOP
+rm -f "$APPS/gsr-rewind.desktop"   # old name; the file name must match the app id io.github.gsrrewind
+cat > "$APPS/io.github.gsrrewind.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Rewind

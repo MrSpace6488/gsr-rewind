@@ -58,7 +58,7 @@ build() {
 package() {
   cd gsr-rewind
   install -Dm755 target/release/gsr-rewind "$pkgdir/usr/bin/gsr-rewind"
-  install -Dm644 packaging/gsr-rewind.desktop "$pkgdir/usr/share/applications/gsr-rewind.desktop"
+  install -Dm644 packaging/io.github.gsrrewind.desktop "$pkgdir/usr/share/applications/io.github.gsrrewind.desktop"
   install -Dm644 icons/32x32.png   "$pkgdir/usr/share/icons/hicolor/32x32/apps/gsr-rewind.png"
   install -Dm644 icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/gsr-rewind.png"
   install -Dm644 icons/icon.png    "$pkgdir/usr/share/icons/hicolor/256x256/apps/gsr-rewind.png"

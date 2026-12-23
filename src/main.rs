@@ -4,6 +4,7 @@
 mod autostart;
 mod config;
 mod games;
+mod hotkey;
 mod library;
 mod media;
 mod mediaserver;
@@ -39,6 +40,7 @@ pub struct AppState {
     last_status: Mutex<Option<RecorderStatus>>,
     restarts: AtomicU32,
     media: mediaserver::MediaServer,
+    hotkey: hotkey::Hotkey,
 }
 
 impl AppState {
@@ -150,6 +152,28 @@ fn start_recorder(app: &AppHandle) -> Result<(), String> {
 fn allow_media_dirs(app: &AppHandle) {
     let st = app.state::<AppState>();
     st.media.set_roots(vec![st.root(), config::cache_dir()]);
+}
+
+// ---------------------------------------------------------------- global shortcut
+
+/// Registers the save shortcut with the desktop (GlobalShortcuts portal).
+async fn start_hotkey(app: &AppHandle) -> Result<Option<String>, String> {
+    let press = app.clone();
+    let change = app.clone();
+    app.state::<AppState>()
+        .hotkey
+        .start(
+            move || {
+                if let Err(e) = do_save(&press) {
+                    notify_user(&press, "Rewind", &e);
+                }
+            },
+            move |trigger| {
+                change.state::<AppState>().hotkey.set_trigger(trigger.clone());
+                let _ = change.emit("hotkey-changed", trigger);
+            },
+        )
+        .await
 }
 
 // ---------------------------------------------------------------- folder watcher
@@ -333,6 +357,9 @@ fn default_settings() -> Settings {
 #[tauri::command]
 fn save_settings(app: AppHandle, st: St, settings: Settings) -> Result<bool, String> {
     let old = st.settings();
+    let mut settings = settings;
+    // Owned by the backend (set when the user registers the shortcut), not the form.
+    settings.app.portal_hotkey = old.app.portal_hotkey;
     save_json("settings.json", &settings).map_err(|e| e.to_string())?;
     *st.settings.lock().unwrap() = settings.clone();
     if old.clips_dir != settings.clips_dir {
@@ -375,6 +402,46 @@ async fn system_info() -> SystemInfo {
 #[tauri::command]
 fn media_base(st: St) -> String {
     st.media.base.clone()
+}
+
+#[tauri::command]
+async fn hotkey_status(app: AppHandle) -> hotkey::HotkeyStatus {
+    app.state::<AppState>().hotkey.status().await
+}
+
+/// "Set shortcut…": registers the shortcut (the desktop shows its dialog the first time)
+/// and, if no key got assigned, opens the desktop's dialog to pick one.
+#[tauri::command]
+async fn hotkey_setup(app: AppHandle) -> Result<hotkey::HotkeyStatus, String> {
+    let st = app.state::<AppState>();
+    let trigger = start_hotkey(&app).await?;
+    {
+        let mut s = st.settings.lock().unwrap();
+        s.app.portal_hotkey = true;
+        let _ = save_json("settings.json", &*s);
+    }
+    if trigger.is_none() {
+        // Ask the desktop to let the user pick a key (portal v2). Not fatal if unsupported.
+        if st.hotkey.configure().await.is_ok() {
+            st.hotkey.refresh().await;
+        }
+    }
+    Ok(st.hotkey.status().await)
+}
+
+#[tauri::command]
+async fn hotkey_configure(app: AppHandle) -> Result<(), String> {
+    let st = app.state::<AppState>();
+    if st.hotkey.status().await.active {
+        st.hotkey.configure().await
+    } else {
+        hotkey_setup(app.clone()).await.map(|_| ())
+    }
+}
+
+#[tauri::command]
+fn open_shortcut_settings() -> Result<(), String> {
+    hotkey::open_desktop_settings()
 }
 
 #[tauri::command]
@@ -711,6 +778,7 @@ fn main() {
         tray_toggle: Mutex::new(None),
         last_status: Mutex::new(None),
         restarts: AtomicU32::new(0),
+        hotkey: hotkey::Hotkey::default(),
         media: mediaserver::MediaServer::start().expect("could not start the local media server"),
     };
 
@@ -780,6 +848,14 @@ fn main() {
             spawn_loops(&h);
 
             let st = h.state::<AppState>();
+            if st.settings().app.portal_hotkey {
+                let h3 = h.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = start_hotkey(&h3).await {
+                        eprintln!("global shortcut: {e}");
+                    }
+                });
+            }
             if st.settings().recorder.auto_start {
                 let h2 = h.clone();
                 std::thread::spawn(move || {
@@ -806,7 +882,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            get_settings, default_settings, save_settings, system_info, media_base, test_sound, set_autostart, disable_legacy_autostart,
+            get_settings, default_settings, save_settings, system_info, media_base, hotkey_status, hotkey_setup, hotkey_configure, open_shortcut_settings, test_sound, set_autostart, disable_legacy_autostart,
             recorder_status, recorder_start, recorder_stop, recorder_restart, recorder_take_over, recorder_save,
             current_game, detect_now, list_processes,
             library_scan, thumbnail, filmstrip, probe, keyframes, move_clips, rename_clip, trash_clips,

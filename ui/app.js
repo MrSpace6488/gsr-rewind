@@ -848,6 +848,47 @@ const v_ = (id) => $('#' + id).value;
 const sw = (id, on) => `<label class="switch"><input type="checkbox" id="${id}"${on ? ' checked' : ''}/><span></span></label>`;
 let settingsDirty = false;
 
+const saveCmd = (sys) => (!sys.exe || sys.exe === '/usr/bin/gsr-rewind' ? 'gsr-rewind' : sys.exe) + ' --save';
+
+/** Save-shortcut controls: the desktop's own key picker (portal), or its settings app. */
+async function renderHotkey(status) {
+  const el = $('#hk-ctl');
+  if (!el) return;
+  const h = status || await invoke('hotkey_status');
+  state.hotkey = h;
+  renderSaveTitle();
+  let html = '';
+  if (h.portal) {
+    html += h.trigger ? `<span class="keycap">${esc(h.trigger)}</span>` : `<span class="muted small">${h.active ? 'No key set' : 'Not set up'}</span>`;
+    html += h.active
+      ? (h.version >= 2 ? `<button class="btn small" id="hk-change">Change…</button>` : '')
+      : `<button class="btn small primary" id="hk-setup">Set shortcut…</button>`;
+  } else if (h.configHint) {
+    html += `<span class="muted small">Add to your config:</span> <span class="code">${esc(h.configHint)}</span>`;
+  } else if (!h.settingsApp) {
+    html += `<span class="muted small">Your desktop doesn't support app shortcuts. Use the command below.</span>`;
+  }
+  if (h.settingsApp) html += `<button class="btn small" id="hk-open">${h.portal ? 'Desktop settings' : 'Open shortcut settings'}</button>`;
+  el.innerHTML = html;
+  const busy = async (btn, fn) => {
+    btn.disabled = true;
+    try { await fn(); } catch (e) { if (String(e) !== 'Cancelled') fail(e); }
+    btn.disabled = false;
+    renderHotkey();
+  };
+  $('#hk-setup')?.addEventListener('click', (e) => busy(e.target, async () => {
+    toast('Set your shortcut', 'Your desktop will ask you to confirm or pick a key.');
+    const s = await invoke('hotkey_setup');
+    if (s.trigger) toast('Shortcut set', `Press ${s.trigger} to save a replay.`);
+  }));
+  $('#hk-change')?.addEventListener('click', (e) => busy(e.target, () => invoke('hotkey_configure')));
+  $('#hk-open')?.addEventListener('click', () => invoke('open_shortcut_settings').catch(fail));
+}
+function renderSaveTitle() {
+  const t = state.hotkey?.trigger;
+  $('#save-btn').title = 'Save the replay buffer' + (t ? ` (${t})` : '');
+}
+
 /** Microphone dropdown: none, system default, then every input device (monitors left out). */
 function micOptions(mics, cur) {
   let html = opt('', 'None', cur) + opt('default_input', 'Default microphone', cur);
@@ -893,7 +934,8 @@ async function renderSettings() {
 
     <div class="set-group"><h3>Saving clips</h3><div class="set-card">
       ${row('Clips folder', 'Each category is a sub-folder in here.', `<input id="s-dir" class="wide" value="${esc(s.clipsDir)}"/><button class="btn" id="s-dir-pick">Browse</button>`)}
-      ${row('Save hotkey', `Wayland doesn't let apps grab global keys, so bind this command to a key in your desktop's shortcut settings (KDE: System Settings → Shortcuts → Add Command; GNOME: Keyboard → Custom Shortcuts; Hyprland: <span class="code">bind = , F8, exec, gsr-rewind --save</span>).`, `<span class="code">${esc(sys.exe || 'gsr-rewind')} --save</span><button class="btn small" id="copy-cmd">Copy</button>`)}
+      ${row('Save shortcut', 'A key that saves a replay from anywhere, even in a game. Your desktop picks and stores the key.', `<div class="status-line" id="hk-ctl"><span class="muted small">Checking…</span></div>`)}
+      ${row('Save command', 'For desktops without shortcut support, or your own scripts: bind this command to a key.', `<span class="code">${esc(saveCmd(sys))}</span><button class="btn small" id="copy-cmd">Copy</button>`)}
       ${row('Sound on save', 'Plays a short sound the moment a replay starts saving.', `<input type="range" id="a-vol" min="0" max="1" step="0.05" value="${s.app.soundVolume}" style="min-width:110px;width:110px" title="Volume"/><button class="btn small" id="a-sound-test">Test</button>${sw('a-sound', s.app.sound)}`)}
       ${row('Custom sound', 'WAV/OGG/FLAC file. Leave empty for the built-in chime.', `<input id="a-sound-file" class="wide" value="${esc(s.app.soundFile)}" placeholder="Built-in chime"/><button class="btn" id="a-sound-pick">Browse</button>`)}
       ${row('Notifications', 'Shows a desktop notification when a clip is saved.' + (sys.notifySend ? '' : ' <b>notify-send not found.</b>'), sw('a-notify', s.app.notifications))}
@@ -978,7 +1020,8 @@ async function renderSettings() {
       if (f) { $('#a-sound-file').value = f; settingsDirty = true; }
     } catch (e) { fail(e); }
   });
-  $('#copy-cmd').addEventListener('click', () => navigator.clipboard.writeText(`${sys.exe || 'gsr-rewind'} --save`).then(() => toast('Copied')));
+  $('#copy-cmd').addEventListener('click', () => navigator.clipboard.writeText(saveCmd(sys)).then(() => toast('Copied')));
+  renderHotkey();
   $('#a-login').addEventListener('change', async (e) => {
     try { e.target.checked = await invoke('set_autostart', { on: e.target.checked }); toast(e.target.checked ? 'Rewind starts at login' : 'Removed from autostart'); } catch (err) { fail(err); }
   });
@@ -1089,6 +1132,11 @@ async function saveSettings() {
 listen('recorder-status', (e) => { state.status = e.payload; renderStatus(); });
 listen('game-detected', (e) => { state.game = e.payload; renderGame(); });
 listen('library-changed', refreshLibrary);
+listen('hotkey-changed', (e) => {
+  state.hotkey = { ...(state.hotkey || {}), trigger: e.payload };
+  renderSaveTitle();
+  if (state.tab === 'settings') renderHotkey();
+});
 listen('clip-saved', (e) => toast('Replay saved', [e.payload.game, e.payload.path.split('/').pop()].filter(Boolean).join(' · ')));
 listen('durations', (e) => {
   for (const [path, d] of Object.entries(e.payload)) {
@@ -1111,6 +1159,7 @@ listen('trim-progress', (e) => {
   } catch (e) { fail(e); }
   renderStatus();
   renderGame();
+  invoke('hotkey_status').then((h) => { state.hotkey = h; renderSaveTitle(); }).catch(() => {});
   await loadLibrary();
 })();
 window.setTab = setTab;
