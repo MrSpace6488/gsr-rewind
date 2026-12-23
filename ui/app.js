@@ -848,6 +848,16 @@ const v_ = (id) => $('#' + id).value;
 const sw = (id, on) => `<label class="switch"><input type="checkbox" id="${id}"${on ? ' checked' : ''}/><span></span></label>`;
 let settingsDirty = false;
 
+/** Microphone dropdown: none, system default, then every input device (monitors left out). */
+function micOptions(mics, cur) {
+  let html = opt('', 'None', cur) + opt('default_input', 'Default microphone', cur);
+  html += mics.map(([id, name]) => opt(id, name, cur)).join('');
+  if (cur && cur !== 'default_input' && !mics.some(([id]) => id === cur)) {
+    html += opt(cur, 'Disconnected microphone (uses default until it is back)', cur);
+  }
+  return html;
+}
+
 async function renderSettings() {
   const s = state.settings = await invoke('get_settings');
   state.sys = await invoke('system_info');
@@ -873,8 +883,9 @@ async function renderSettings() {
       ${row('Quality', '', `<select id="r-quality">${[['medium', 'Medium'], ['high', 'High'], ['very_high', 'Very high'], ['ultra', 'Ultra']].map(([v, l]) => opt(v, l, r.quality)).join('')}</select>`)}
       ${row('Video codec', 'Auto lets gpu-screen-recorder choose (usually H.264, which plays everywhere).', `<select id="r-codec">${[['auto', 'Auto'], ['h264', 'H.264'], ['hevc', 'HEVC'], ['av1', 'AV1']].map(([v, l]) => opt(v, l, r.codec)).join('')}</select>`)}
       ${row('Container', '', `<select id="r-container">${['mp4', 'mkv'].map((v) => opt(v, v, r.container)).join('')}</select>`)}
-      ${row('Audio', 'Default output = what you hear; default input = your mic.', `<select id="r-audio">${[['merged', 'Desktop + mic (one track)'], ['separate', 'Desktop + mic (separate tracks)'], ['desktop', 'Desktop only'], ['mic', 'Mic only'], ['none', 'No audio'], ['custom', 'Custom devices…']].map(([v, l]) => opt(v, l, r.audioMode)).join('')}</select>`)}
-      <div id="r-custom-row" ${r.audioMode === 'custom' ? '' : 'hidden'}>${row('Custom audio', 'Device names separated by <span class="code">;</span>. Join devices into one track with <span class="code">|</span>. Available: ' + sys.audioDevices.map(([id]) => `<span class="code">${esc(id)}</span>`).join(' '), `<input id="r-audio-custom" class="wide" value="${esc(r.audioCustom)}"/>`)}</div>
+      ${row('Desktop audio', 'Record what you hear (your default output device).', sw('r-desktop', r.desktopAudio))}
+      ${row('Microphone', 'Pick a microphone, or none.', `<select id="r-mic">${micOptions(sys.microphones, r.microphone)}</select><button class="icon-btn" id="r-mic-refresh" title="Refresh device list">⟳</button>`)}
+      <div id="r-sep-row">${row('Separate audio tracks', 'Desktop and mic on their own tracks so an editor can mix them. Most players only play the first track.', sw('r-separate', r.separateTracks))}</div>
       ${row('Record cursor', '', sw('r-cursor', r.cursor))}
       ${row('Buffer storage', 'RAM is fastest; disk uses less memory for long buffers.', `<select id="r-storage">${[['ram', 'RAM'], ['disk', 'Disk']].map(([v, l]) => opt(v, l, r.replayStorage)).join('')}</select>`)}
       ${row('Extra arguments', 'Passed to gpu-screen-recorder as-is.', `<input id="r-extra" class="wide" value="${esc(r.extraArgs)}" placeholder="e.g. -bm cbr -q 40000"/>`)}
@@ -929,7 +940,21 @@ async function renderSettings() {
 
   const form = $('#settings-form');
   form.oninput = () => { settingsDirty = true; };
-  $('#r-audio').addEventListener('change', (e) => { $('#r-custom-row').hidden = e.target.value !== 'custom'; });
+  const syncSep = () => {
+    const both = $('#r-desktop').checked && $('#r-mic').value !== '';
+    $('#r-separate').disabled = !both;
+    $('#r-sep-row').style.opacity = both ? '' : '0.45';
+  };
+  $('#r-desktop').addEventListener('change', syncSep);
+  $('#r-mic').addEventListener('change', syncSep);
+  syncSep();
+  $('#r-mic-refresh').addEventListener('click', async () => {
+    const cur = $('#r-mic').value;
+    state.sys = await invoke('system_info');
+    $('#r-mic').innerHTML = micOptions(state.sys.microphones, cur);
+    syncSep();
+    toast('Device list refreshed');
+  });
   $('#s-dir-pick').addEventListener('click', async () => {
     try {
       const dir = T.dialog?.open
@@ -1031,7 +1056,7 @@ async function saveSettings() {
   Object.assign(s.recorder, {
     autoStart: c('r-auto'), captureTarget: v('r-target'), replaySeconds: Math.max(5, parseInt(v('r-secs')) || 90),
     fps: parseInt(v('r-fps')), quality: v('r-quality'), codec: v('r-codec'), container: v('r-container'),
-    audioMode: v('r-audio'), audioCustom: v('r-audio-custom'), cursor: c('r-cursor'), replayStorage: v('r-storage'),
+    desktopAudio: c('r-desktop'), microphone: v('r-mic'), separateTracks: c('r-separate'), cursor: c('r-cursor'), replayStorage: v('r-storage'),
     extraArgs: v('r-extra'),
   });
   s.clipsDir = v('s-dir').trim();

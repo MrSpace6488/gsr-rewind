@@ -113,6 +113,31 @@ fn first_monitor() -> String {
         .unwrap_or_else(|| "portal".into())
 }
 
+/// Microphones: input devices, without monitors of outputs and the "default" aliases.
+pub fn microphones(devices: &[(String, String)]) -> Vec<(String, String)> {
+    devices
+        .iter()
+        .filter(|(id, _)| !id.ends_with(".monitor") && id != "default_output" && id != "default_input")
+        .cloned()
+        .collect()
+}
+
+/// The -a arguments: desktop and/or mic, mixed into one track or as separate tracks.
+/// A mic that is no longer connected falls back to the default mic, so the replay
+/// buffer still starts at login.
+pub fn audio_sources(s: &RecorderSettings, devices: &[(String, String)]) -> Vec<String> {
+    let mut src: Vec<String> = vec![];
+    if s.desktop_audio {
+        src.push("default_output".into());
+    }
+    let mic = s.microphone.trim();
+    if !mic.is_empty() {
+        let known = mic == "default_input" || devices.is_empty() || devices.iter().any(|(id, _)| id == mic);
+        src.push(if known { mic.to_string() } else { "default_input".into() });
+    }
+    if s.separate_tracks || src.len() < 2 { src } else { vec![src.join("|")] }
+}
+
 pub fn build_args(s: &RecorderSettings, out_dir: &str) -> Vec<String> {
     let target = if s.capture_target.trim().is_empty() { first_monitor() } else { s.capture_target.clone() };
     let mut a: Vec<String> = vec![
@@ -128,14 +153,7 @@ pub fn build_args(s: &RecorderSettings, out_dir: &str) -> Vec<String> {
     if s.codec != "auto" {
         a.extend(["-k".into(), s.codec.clone()]);
     }
-    let audio: Vec<String> = match s.audio_mode.as_str() {
-        "merged" => vec!["default_output|default_input".into()],
-        "separate" => vec!["default_output".into(), "default_input".into()],
-        "desktop" => vec!["default_output".into()],
-        "mic" => vec!["default_input".into()],
-        "custom" => s.audio_custom.split(';').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
-        _ => vec![],
-    };
+    let audio = audio_sources(s, &audio_devices());
     if !audio.is_empty() {
         a.extend(["-ac".into(), s.audio_codec.clone()]);
     }
@@ -279,5 +297,32 @@ impl Recorder {
             signal(pid, libc::SIGUSR1);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rs(desktop: bool, mic: &str, separate: bool) -> RecorderSettings {
+        RecorderSettings { desktop_audio: desktop, microphone: mic.into(), separate_tracks: separate, ..Default::default() }
+    }
+
+    #[test]
+    fn audio() {
+        let devs = vec![
+            ("default_output".to_string(), "Default output".to_string()),
+            ("default_input".to_string(), "Default input".to_string()),
+            ("hs.monitor".to_string(), "Monitor of Headset".to_string()),
+            ("usb-mic".to_string(), "USB Mic".to_string()),
+        ];
+        assert_eq!(microphones(&devs), vec![("usb-mic".to_string(), "USB Mic".to_string())]);
+        assert_eq!(audio_sources(&rs(true, "default_input", false), &devs), vec!["default_output|default_input"]);
+        assert_eq!(audio_sources(&rs(true, "usb-mic", true), &devs), vec!["default_output", "usb-mic"]);
+        assert_eq!(audio_sources(&rs(false, "usb-mic", false), &devs), vec!["usb-mic"]);
+        assert_eq!(audio_sources(&rs(true, "", false), &devs), vec!["default_output"]);
+        assert!(audio_sources(&rs(false, "", false), &devs).is_empty());
+        // unplugged mic -> default mic
+        assert_eq!(audio_sources(&rs(true, "gone-mic", false), &devs), vec!["default_output|default_input"]);
     }
 }

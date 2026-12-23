@@ -9,7 +9,7 @@ mod media;
 mod mediaserver;
 mod recorder;
 
-use config::{Settings, load_json, save_json, which};
+use config::{Settings, save_json, which};
 use games::{Detected, Detector};
 use library::Library;
 use notify::{EventKind, RecursiveMode, Watcher};
@@ -310,6 +310,7 @@ struct SystemInfo {
     notify_send: bool,
     capture_options: Vec<(String, String)>,
     audio_devices: Vec<(String, String)>,
+    microphones: Vec<(String, String)>,
     autostart: bool,
     legacy_autostart: Vec<autostart::LegacyEntry>,
     desktop: String,
@@ -348,19 +349,23 @@ fn save_settings(app: AppHandle, st: St, settings: Settings) -> Result<bool, Str
 
 #[tauri::command]
 async fn system_info() -> SystemInfo {
-    tauri::async_runtime::spawn_blocking(|| SystemInfo {
+    tauri::async_runtime::spawn_blocking(|| {
+        let devices = recorder::audio_devices();
+        SystemInfo {
         gsr: recorder::gsr_available(),
         ffmpeg: which("ffmpeg").is_some(),
         ffprobe: which("ffprobe").is_some(),
         notify_send: which("notify-send").is_some(),
         capture_options: recorder::capture_options(),
-        audio_devices: recorder::audio_devices(),
+        microphones: recorder::microphones(&devices),
+        audio_devices: devices,
         autostart: autostart::is_enabled(),
         legacy_autostart: autostart::legacy_entries(),
         desktop: std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
         session: std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
         render_node: media::render_node(&Default::default()),
         exe: std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+        }
     })
     .await
     .unwrap()
@@ -692,7 +697,7 @@ fn main() {
     let _ = std::fs::write(config::cache_dir().join("save.wav"), SAVE_WAV);
     autostart::refresh();
 
-    let settings: Settings = load_json("settings.json");
+    let settings: Settings = config::load_settings();
     let _ = save_json("settings.json", &settings); // write defaults on first run
     let state = AppState {
         settings: Mutex::new(settings),

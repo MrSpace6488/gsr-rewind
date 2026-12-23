@@ -71,9 +71,13 @@ pub struct RecorderSettings {
     pub quality: String,
     pub codec: String,
     pub container: String,
-    /// merged | separate | desktop | mic | none | custom
-    pub audio_mode: String,
-    pub audio_custom: String,
+    /// Record desktop audio (the default output device).
+    pub desktop_audio: bool,
+    /// "" = no mic, "default_input" = system default mic, else a device id from
+    /// `gpu-screen-recorder --list-audio-devices`.
+    pub microphone: String,
+    /// Desktop and mic on separate audio tracks instead of mixed into one.
+    pub separate_tracks: bool,
     pub audio_codec: String,
     pub cursor: bool,
     pub replay_storage: String,
@@ -90,8 +94,9 @@ impl Default for RecorderSettings {
             quality: "very_high".into(),
             codec: "auto".into(),
             container: "mp4".into(),
-            audio_mode: "merged".into(),
-            audio_custom: String::new(),
+            desktop_audio: true,
+            microphone: "default_input".into(),
+            separate_tracks: false,
             audio_codec: "opus".into(),
             cursor: true,
             replay_storage: "ram".into(),
@@ -212,6 +217,54 @@ impl Default for Settings {
             trim: Default::default(),
             app: Default::default(),
         }
+    }
+}
+
+/// Loads settings.json, converting the old single "audioMode" dropdown to the new fields.
+pub fn load_settings() -> Settings {
+    let Ok(txt) = std::fs::read_to_string(config_dir().join("settings.json")) else { return Settings::default() };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) else { return Settings::default() };
+    serde_json::from_value(migrate(v)).unwrap_or_default()
+}
+
+fn migrate(mut v: serde_json::Value) -> serde_json::Value {
+    if let Some(rec) = v.get_mut("recorder").and_then(|r| r.as_object_mut()) {
+        if let Some(mode) = rec.remove("audioMode").and_then(|m| m.as_str().map(String::from)) {
+            let (desktop, mic, separate) = match mode.as_str() {
+                "separate" => (true, "default_input", true),
+                "desktop" => (true, "", false),
+                "mic" => (false, "default_input", false),
+                "none" => (false, "", false),
+                _ => (true, "default_input", false), // merged / custom
+            };
+            rec.entry("desktopAudio").or_insert(desktop.into());
+            rec.entry("microphone").or_insert(mic.into());
+            rec.entry("separateTracks").or_insert(separate.into());
+        }
+        rec.remove("audioCustom");
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrates_old_audio_mode() {
+        let parse = |j: &str| -> Settings { serde_json::from_value(migrate(serde_json::from_str(j).unwrap())).unwrap() };
+        let s = parse(r#"{"recorder":{"audioMode":"merged","fps":120}}"#);
+        assert!(s.recorder.desktop_audio && s.recorder.microphone == "default_input" && !s.recorder.separate_tracks);
+        assert_eq!(s.recorder.fps, 120);
+        let s = parse(r#"{"recorder":{"audioMode":"desktop"}}"#);
+        assert!(s.recorder.desktop_audio && s.recorder.microphone.is_empty());
+        let s = parse(r#"{"recorder":{"audioMode":"separate"}}"#);
+        assert!(s.recorder.separate_tracks);
+        let s = parse(r#"{"recorder":{"audioMode":"none"}}"#);
+        assert!(!s.recorder.desktop_audio && s.recorder.microphone.is_empty());
+        // new-style settings are left alone
+        let s = parse(r#"{"recorder":{"desktopAudio":false,"microphone":"usb-mic"}}"#);
+        assert!(!s.recorder.desktop_audio && s.recorder.microphone == "usb-mic");
     }
 }
 
