@@ -50,6 +50,8 @@ build() {
   cd rewind
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
+  # keep build paths out of the binary (panic messages embed source paths)
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/usr/src/rewind --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
   cargo build --frozen --release
 }
 
