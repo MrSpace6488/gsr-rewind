@@ -353,7 +353,7 @@ $('#view-library .sidebar').addEventListener('drop', async (e) => {
   $$('.side-item.drop').forEach((x) => x.classList.remove('drop'));
   if (!b || b.dataset.cat === '__all') return;
   e.preventDefault();
-  const paths = JSON.parse(e.dataTransfer.getData('application/x-rewind') || '[]');
+  const paths = JSON.parse(e.dataTransfer.getData('application/x-gsr-rewind') || '[]');
   if (!paths.length) return;
   try {
     await invoke('move_clips', { paths, category: b.dataset.cat === '__none' ? null : b.dataset.cat });
@@ -392,7 +392,7 @@ grid.addEventListener('dragstart', (e) => {
   const card = e.target.closest('.card');
   if (!card) return;
   const paths = state.selected.has(card.dataset.path) ? [...state.selected] : [card.dataset.path];
-  e.dataTransfer.setData('application/x-rewind', JSON.stringify(paths));
+  e.dataTransfer.setData('application/x-gsr-rewind', JSON.stringify(paths));
   e.dataTransfer.effectAllowed = 'move';
 });
 grid.addEventListener('contextmenu', (e) => {
@@ -880,7 +880,7 @@ async function renderSettings() {
 
     <div class="set-group"><h3>Saving clips</h3><div class="set-card">
       ${row('Clips folder', 'Each category is a sub-folder in here.', `<input id="s-dir" class="wide" value="${esc(s.clipsDir)}"/><button class="btn" id="s-dir-pick">Browse</button>`)}
-      ${row('Save hotkey', `Wayland doesn't let apps grab global keys, so bind this command to a key in your desktop's shortcut settings (KDE: System Settings → Shortcuts → Add Command; GNOME: Keyboard → Custom Shortcuts; Hyprland: <span class="code">bind = , F8, exec, rewind --save</span>).`, `<span class="code">${esc(sys.exe || 'rewind')} --save</span><button class="btn small" id="copy-cmd">Copy</button>`)}
+      ${row('Save hotkey', `Wayland doesn't let apps grab global keys, so bind this command to a key in your desktop's shortcut settings (KDE: System Settings → Shortcuts → Add Command; GNOME: Keyboard → Custom Shortcuts; Hyprland: <span class="code">bind = , F8, exec, gsr-rewind --save</span>).`, `<span class="code">${esc(sys.exe || 'gsr-rewind')} --save</span><button class="btn small" id="copy-cmd">Copy</button>`)}
       ${row('Sound on save', 'Plays a short sound the moment a replay starts saving.', `<input type="range" id="a-vol" min="0" max="1" step="0.05" value="${s.app.soundVolume}" style="min-width:110px;width:110px" title="Volume"/><button class="btn small" id="a-sound-test">Test</button>${sw('a-sound', s.app.sound)}`)}
       ${row('Custom sound', 'WAV/OGG/FLAC file. Leave empty for the built-in chime.', `<input id="a-sound-file" class="wide" value="${esc(s.app.soundFile)}" placeholder="Built-in chime"/><button class="btn" id="a-sound-pick">Browse</button>`)}
       ${row('Notifications', 'Shows a desktop notification when a clip is saved.' + (sys.notifySend ? '' : ' <b>notify-send not found.</b>'), sw('a-notify', s.app.notifications))}
@@ -910,7 +910,7 @@ async function renderSettings() {
     </div></div>
 
     <div class="set-group"><h3>App</h3><div class="set-card">
-      ${row('Start at login', `Adds Rewind to your desktop's autostart (KDE, GNOME, Xfce, Cinnamon, MATE, LXQt, Budgie…). It starts in the tray. Tiling WMs without XDG autostart: add <span class="code">exec-once = rewind --background</span> or the equivalent.`, sw('a-login', sys.autostart))}
+      ${row('Start at login', `Adds Rewind to your desktop's autostart (KDE, GNOME, Xfce, Cinnamon, MATE, LXQt, Budgie…). It starts in the tray. Tiling WMs without XDG autostart: add <span class="code">exec-once = gsr-rewind --background</span> or the equivalent.`, sw('a-login', sys.autostart))}
       ${row('Close to tray', 'Closing the window keeps Rewind (and the replay buffer) running in the tray.', sw('a-tray', s.app.closeToTray))}
       ${row('Session', '', `<span class="muted">${esc(sys.desktop || 'unknown desktop')} · ${esc(sys.session || '?')}</span>`)}
     </div></div>
@@ -951,7 +951,7 @@ async function renderSettings() {
       if (f) { $('#a-sound-file').value = f; settingsDirty = true; }
     } catch (e) { fail(e); }
   });
-  $('#copy-cmd').addEventListener('click', () => navigator.clipboard.writeText(`${sys.exe || 'rewind'} --save`).then(() => toast('Copied')));
+  $('#copy-cmd').addEventListener('click', () => navigator.clipboard.writeText(`${sys.exe || 'gsr-rewind'} --save`).then(() => toast('Copied')));
   $('#a-login').addEventListener('change', async (e) => {
     try { e.target.checked = await invoke('set_autostart', { on: e.target.checked }); toast(e.target.checked ? 'Rewind starts at login' : 'Removed from autostart'); } catch (err) { fail(err); }
   });

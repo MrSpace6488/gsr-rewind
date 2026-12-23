@@ -1,5 +1,5 @@
 //! Clip library. Categories are plain sub-folders of the clips folder, so the layout stays
-//! useful in any file manager; extra per-clip info lives in ~/.config/rewind/library.json.
+//! useful in any file manager; extra per-clip info lives in ~/.config/gsr-rewind/library.json.
 
 use crate::config::{load_json, save_json};
 use serde::{Deserialize, Serialize};

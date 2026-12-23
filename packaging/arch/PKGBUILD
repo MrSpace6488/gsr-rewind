@@ -1,10 +1,10 @@
 # Maintainer: MrSpace6488
-pkgname=rewind-git
+pkgname=gsr-rewind-git
 pkgver=0.1.0.r1.38bd758
 pkgrel=1
 pkgdesc="All-in-one GUI for gpu-screen-recorder: replay buffer, clip library with game detection, and trimmer"
 arch=('x86_64' 'aarch64')
-url="https://github.com/MrSpace6488/rewind"
+url="https://github.com/MrSpace6488/gsr-rewind"
 license=('MIT')
 depends=(
   'gpu-screen-recorder'
@@ -24,16 +24,16 @@ optdepends=(
   'libnotify: desktop notifications when a clip is saved'
   'pipewire: save sound via pw-play (or libpulse for paplay)'
 )
-provides=('rewind')
-conflicts=('rewind')
+provides=('gsr-rewind')
+conflicts=('gsr-rewind')
 options=('!lto' '!debug')
 # Private repo: cloned over SSH with your key. To build from a local checkout instead:
-#   REWIND_SRC="git+file:///path/to/rewind" makepkg -si
-source=("rewind::${REWIND_SRC:-git+ssh://git@github.com/MrSpace6488/rewind.git}")
+#   REWIND_SRC="git+file:///path/to/gsr-rewind" makepkg -si
+source=("gsr-rewind::${REWIND_SRC:-git+ssh://git@github.com/MrSpace6488/gsr-rewind.git}")
 sha256sums=('SKIP')
 
 pkgver() {
-  cd rewind
+  cd gsr-rewind
   printf "%s.r%s.%s" \
     "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" \
     "$(git rev-list --count HEAD)" \
@@ -41,28 +41,28 @@ pkgver() {
 }
 
 prepare() {
-  cd rewind
+  cd gsr-rewind
   export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-  cd rewind
+  cd gsr-rewind
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
   # keep build paths out of the binary (panic messages embed source paths)
-  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/usr/src/rewind --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/usr/src/gsr-rewind --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
   cargo build --frozen --release
 }
 
 package() {
-  cd rewind
-  install -Dm755 target/release/rewind "$pkgdir/usr/bin/rewind"
-  install -Dm644 packaging/rewind.desktop "$pkgdir/usr/share/applications/rewind.desktop"
-  install -Dm644 icons/32x32.png   "$pkgdir/usr/share/icons/hicolor/32x32/apps/rewind.png"
-  install -Dm644 icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/rewind.png"
-  install -Dm644 icons/icon.png    "$pkgdir/usr/share/icons/hicolor/256x256/apps/rewind.png"
-  install -Dm644 icons/icon.svg    "$pkgdir/usr/share/icons/hicolor/scalable/apps/rewind.svg"
+  cd gsr-rewind
+  install -Dm755 target/release/gsr-rewind "$pkgdir/usr/bin/gsr-rewind"
+  install -Dm644 packaging/gsr-rewind.desktop "$pkgdir/usr/share/applications/gsr-rewind.desktop"
+  install -Dm644 icons/32x32.png   "$pkgdir/usr/share/icons/hicolor/32x32/apps/gsr-rewind.png"
+  install -Dm644 icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/gsr-rewind.png"
+  install -Dm644 icons/icon.png    "$pkgdir/usr/share/icons/hicolor/256x256/apps/gsr-rewind.png"
+  install -Dm644 icons/icon.svg    "$pkgdir/usr/share/icons/hicolor/scalable/apps/gsr-rewind.svg"
   install -Dm644 LICENSE   "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 }

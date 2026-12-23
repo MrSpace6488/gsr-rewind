@@ -277,7 +277,7 @@ pub fn trim(job: &TrimJob, s: &TrimSettings, progress: impl Fn(f64)) -> Result<P
     let encoders = if job.mode == "fast" { vec!["copy"] } else { encoder_chain(s) };
     let mut last_err = String::new();
     for enc in encoders {
-        let tmp = dir.join(format!(".{}.rewind-part.{ext}", out.file_stem().unwrap().to_string_lossy()));
+        let tmp = dir.join(format!(".{}.gsr-rewind-part.{ext}", out.file_stem().unwrap().to_string_lossy()));
         let args = trim_args(job, s, enc, &tmp);
         let mut child = Command::new("ffmpeg")
             .args(&args)

@@ -1,4 +1,4 @@
-//! Settings and small JSON stores under $XDG_CONFIG_HOME/rewind.
+//! Settings and small JSON stores under $XDG_CONFIG_HOME/gsr-rewind.
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::path::{Path, PathBuf};
@@ -15,13 +15,13 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
 }
 
 pub fn config_dir() -> PathBuf {
-    let d = xdg("XDG_CONFIG_HOME", ".config").join("rewind");
+    let d = xdg("XDG_CONFIG_HOME", ".config").join("gsr-rewind");
     let _ = std::fs::create_dir_all(&d);
     d
 }
 
 pub fn cache_dir() -> PathBuf {
-    let d = xdg("XDG_CACHE_HOME", ".cache").join("rewind");
+    let d = xdg("XDG_CACHE_HOME", ".cache").join("gsr-rewind");
     let _ = std::fs::create_dir_all(&d);
     d
 }

@@ -1,4 +1,4 @@
-//! Start-at-login via an XDG autostart entry (~/.config/autostart/rewind.desktop).
+//! Start-at-login via an XDG autostart entry (~/.config/autostart/gsr-rewind.desktop).
 //! Honoured by KDE Plasma, GNOME, Xfce, Cinnamon, MATE, LXQt, Budgie, Pantheon, and by
 //! systemd's xdg-autostart-generator (so also uwsm-managed Hyprland/Sway sessions).
 
@@ -11,11 +11,11 @@ fn autostart_dir() -> PathBuf {
 }
 
 fn entry_path() -> PathBuf {
-    autostart_dir().join("rewind.desktop")
+    autostart_dir().join("gsr-rewind.desktop")
 }
 
 fn exe() -> String {
-    std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "rewind".into())
+    std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "gsr-rewind".into())
 }
 
 pub fn is_enabled() -> bool {
@@ -41,7 +41,7 @@ pub fn set_enabled(on: bool) -> Result<(), String> {
          Name=Rewind\n\
          Comment=Replay buffer and clip library for gpu-screen-recorder\n\
          Exec={quoted} --background\n\
-         Icon=rewind\n\
+         Icon=gsr-rewind\n\
          Terminal=false\n\
          Categories=AudioVideo;Recorder;\n\
          X-GNOME-Autostart-enabled=true\n\
@@ -77,7 +77,7 @@ pub fn legacy_entries() -> Vec<LegacyEntry> {
     let Ok(rd) = std::fs::read_dir(autostart_dir()) else { return out };
     for e in rd.flatten() {
         let p = e.path();
-        if p.file_name().map(|n| n == "rewind.desktop").unwrap_or(true) {
+        if p.file_name().map(|n| n == "gsr-rewind.desktop").unwrap_or(true) {
             continue;
         }
         let Ok(txt) = std::fs::read_to_string(&p) else { continue };

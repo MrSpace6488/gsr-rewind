@@ -1402,6 +1402,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "gsr-rewind"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "notify",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-single-instance",
+ "tokio",
+ "trash",
+]
+
+[[package]]
 name = "gtk"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3059,22 +3075,6 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-streams",
  "web-sys",
-]
-
-[[package]]
-name = "rewind"
-version = "0.1.0"
-dependencies = [
- "libc",
- "notify",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-single-instance",
- "tokio",
- "trash",
 ]
 
 [[package]]

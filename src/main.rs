@@ -657,13 +657,13 @@ fn main() {
     if has("--help") || has("-h") {
         println!(
             "Rewind — replay buffer & clip library for gpu-screen-recorder\n\n\
-             usage: rewind [--background] [--save]\n\n\
+             usage: gsr-rewind [--background] [--save]\n\n\
              \x20 --background   start in the tray without opening the window (used at login)\n\
              \x20 --save         save the replay buffer (bind this to a hotkey in your desktop settings)\n"
         );
         return;
     }
-    // `rewind --save` must be instant and work from any DE hotkey: signal the recorder
+    // `gsr-rewind --save` must be instant and work from any DE hotkey: signal the recorder
     // directly; the running Rewind picks the new file up through its folder watcher.
     if has("--save") {
         match Recorder::new().save() {
