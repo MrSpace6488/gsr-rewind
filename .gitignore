@@ -1,2 +1,4 @@
 target/
 gen/
+packaging/arch/*
+!packaging/arch/PKGBUILD

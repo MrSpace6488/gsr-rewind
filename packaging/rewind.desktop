@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Rewind
+GenericName=Replay Recorder
+Comment=Replay buffer, clip library and trimmer for gpu-screen-recorder
+Exec=rewind %U
+Icon=rewind
+Terminal=false
+Categories=AudioVideo;Video;Recorder;
+Keywords=clip;replay;record;gpu-screen-recorder;trim;
+StartupWMClass=rewind
+Actions=save;
+
+[Desktop Action save]
+Name=Save replay
+Exec=rewind --save
