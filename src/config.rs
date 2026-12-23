@@ -1,0 +1,239 @@
+//! Settings and small JSON stores under $XDG_CONFIG_HOME/rewind.
+
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::path::{Path, PathBuf};
+
+pub fn home() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"))
+}
+
+fn xdg(var: &str, fallback: &str) -> PathBuf {
+    match std::env::var_os(var) {
+        Some(v) if !v.is_empty() => PathBuf::from(v),
+        _ => home().join(fallback),
+    }
+}
+
+pub fn config_dir() -> PathBuf {
+    let d = xdg("XDG_CONFIG_HOME", ".config").join("rewind");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+pub fn cache_dir() -> PathBuf {
+    let d = xdg("XDG_CACHE_HOME", ".cache").join("rewind");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+pub fn xdg_config_home() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config")
+}
+
+/// Default clips folder: reuse the old gpu-screen-recorder-gtk replay folder if there is one,
+/// else XDG videos dir / Clips.
+fn default_clips_dir() -> String {
+    let legacy = home().join(".config/gpu-screen-recorder/config");
+    if let Ok(txt) = std::fs::read_to_string(legacy) {
+        for line in txt.lines() {
+            if let Some(p) = line.strip_prefix("replay.save_directory ") {
+                if Path::new(p.trim()).is_dir() {
+                    return p.trim().to_string();
+                }
+            }
+        }
+    }
+    videos_dir().join("Clips").to_string_lossy().into_owned()
+}
+
+/// $XDG_VIDEOS_DIR from user-dirs.dirs (localised names on many distros), fallback ~/Videos.
+fn videos_dir() -> PathBuf {
+    if let Ok(txt) = std::fs::read_to_string(xdg_config_home().join("user-dirs.dirs")) {
+        for line in txt.lines() {
+            if let Some(v) = line.strip_prefix("XDG_VIDEOS_DIR=") {
+                let v = v.trim().trim_matches('"').replace("$HOME", &home().to_string_lossy());
+                return PathBuf::from(v);
+            }
+        }
+    }
+    home().join("Videos")
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RecorderSettings {
+    /// Start the replay buffer when Rewind starts.
+    pub auto_start: bool,
+    /// Monitor name (DP-1), "focused", "portal" or empty for the first monitor.
+    pub capture_target: String,
+    pub fps: u32,
+    pub replay_seconds: u32,
+    pub quality: String,
+    pub codec: String,
+    pub container: String,
+    /// merged | separate | desktop | mic | none | custom
+    pub audio_mode: String,
+    pub audio_custom: String,
+    pub audio_codec: String,
+    pub cursor: bool,
+    pub replay_storage: String,
+    pub extra_args: String,
+}
+
+impl Default for RecorderSettings {
+    fn default() -> Self {
+        Self {
+            auto_start: true,
+            capture_target: String::new(),
+            fps: 60,
+            replay_seconds: 90,
+            quality: "very_high".into(),
+            codec: "auto".into(),
+            container: "mp4".into(),
+            audio_mode: "merged".into(),
+            audio_custom: String::new(),
+            audio_codec: "opus".into(),
+            cursor: true,
+            replay_storage: "ram".into(),
+            extra_args: String::new(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Rule {
+    /// Matched (case-insensitively) against the process name, executable path and command line.
+    pub r#match: String,
+    pub game: String,
+}
+
+impl Default for Rule {
+    fn default() -> Self {
+        Self { r#match: String::new(), game: String::new() }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DetectionSettings {
+    pub enabled: bool,
+    pub auto_categorize: bool,
+    pub steam: bool,
+    pub wine: bool,
+    pub rules: Vec<Rule>,
+    pub ignore: Vec<String>,
+}
+
+impl Default for DetectionSettings {
+    fn default() -> Self {
+        let ignore = [
+            "steam.exe", "steamwebhelper.exe", "explorer.exe", "services.exe", "winedevice.exe",
+            "plugplay.exe", "svchost.exe", "rpcss.exe", "conhost.exe", "start.exe", "tabtip.exe",
+            "rundll32.exe", "winemenubuilder.exe", "crashpad_handler.exe", "unitycrashhandler64.exe",
+            "unitycrashhandler32.exe", "easyanticheat", "battleye", "beservice", "steamerrorreporter",
+            "iscriptevaluator.exe", "wineboot.exe", "cmd.exe", "regedit.exe", "msiexec.exe",
+            "epicgameslauncher", "epicwebhelper", "galaxyclient", "eosoverlay", "upc.exe",
+            "uplaywebcore", "ealauncher", "eadesktop", "battle.net", "agent.exe", "setup.exe",
+            "installer", "redist", "vc_redist", "dxsetup", "dotnet",
+        ];
+        Self {
+            enabled: true,
+            auto_categorize: true,
+            steam: true,
+            wine: true,
+            rules: vec![],
+            ignore: ignore.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TrimSettings {
+    /// precise (re-encode, frame accurate) | fast (stream copy, snaps to keyframes)
+    pub mode: String,
+    /// keep | trash — what happens to the original after a trim
+    pub after_trim: String,
+    /// auto | vaapi | x264
+    pub encoder: String,
+    /// Empty = autodetect first /dev/dri/renderD*
+    pub vaapi_device: String,
+    pub quality: u32,
+}
+
+impl Default for TrimSettings {
+    fn default() -> Self {
+        Self {
+            mode: "precise".into(),
+            after_trim: "keep".into(),
+            encoder: "auto".into(),
+            vaapi_device: String::new(),
+            quality: 20,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AppSettings {
+    pub close_to_tray: bool,
+    pub notifications: bool,
+    /// Play a sound when a clip is saved.
+    pub sound: bool,
+    /// 0.0 – 1.0
+    pub sound_volume: f32,
+    /// Custom sound file; empty = built-in chime.
+    pub sound_file: String,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self { close_to_tray: true, notifications: true, sound: true, sound_volume: 0.6, sound_file: String::new() }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    pub clips_dir: String,
+    pub recorder: RecorderSettings,
+    pub detection: DetectionSettings,
+    pub trim: TrimSettings,
+    pub app: AppSettings,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            clips_dir: default_clips_dir(),
+            recorder: Default::default(),
+            detection: Default::default(),
+            trim: Default::default(),
+            app: Default::default(),
+        }
+    }
+}
+
+pub fn load_json<T: DeserializeOwned + Default>(name: &str) -> T {
+    std::fs::read_to_string(config_dir().join(name))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_json<T: Serialize>(name: &str, value: &T) -> std::io::Result<()> {
+    let path = config_dir().join(name);
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(value)?)?;
+    std::fs::rename(tmp, path)
+}
+
+/// Finds an executable on PATH.
+pub fn which(bin: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|d| d.join(bin)).find(|p| {
+        use std::os::unix::fs::PermissionsExt;
+        p.metadata().map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+    })
+}
