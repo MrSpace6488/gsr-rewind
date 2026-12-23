@@ -12,6 +12,19 @@ An all-in-one desktop app for [gpu-screen-recorder](https://git.dec05eba.com/gpu
 
 Rewind is built with Rust + [Tauri](https://tauri.app). The UI uses your system's WebKitGTK webview, not a bundled browser.
 
+## Install on Arch (pacman package)
+
+There's a PKGBUILD in `packaging/arch/`. It isn't on the AUR. You build the package yourself:
+
+```sh
+cd packaging/arch
+makepkg -si                                                        # clones the repo over SSH
+# or build from your local checkout instead:
+REWIND_SRC="git+file://$(realpath ../..)" makepkg -si
+```
+
+It installs `rewind` to `/usr/bin`, with a menu entry and icons. Remove it with `sudo pacman -R rewind-git`.
+
 ## Install (any distro)
 
 Rewind isn't packaged. You build it and install it into `~/.local`:
