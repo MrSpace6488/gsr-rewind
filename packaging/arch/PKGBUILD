@@ -27,9 +27,9 @@ optdepends=(
 provides=('gsr-rewind')
 conflicts=('gsr-rewind')
 options=('!lto' '!debug')
-# Private repo: cloned over SSH with your key. To build from a local checkout instead:
+# To build from a local checkout instead:
 #   REWIND_SRC="git+file:///path/to/gsr-rewind" makepkg -si
-source=("gsr-rewind::${REWIND_SRC:-git+ssh://git@github.com/MrSpace6488/gsr-rewind.git}")
+source=("gsr-rewind::${REWIND_SRC:-git+https://github.com/MrSpace6488/gsr-rewind.git}")
 sha256sums=('SKIP')
 
 pkgver() {

@@ -783,6 +783,9 @@ fn main() {
     }
     let background = has("--background");
 
+    // Must happen before GTK starts.
+    gtk::glib::set_prgname(Some(hotkey::APP_ID));
+
     // WebKitGTK's DMA-BUF renderer misbehaves on some NVIDIA/older Mesa setups.
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() && Path::new("/proc/driver/nvidia").exists() {
         unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };

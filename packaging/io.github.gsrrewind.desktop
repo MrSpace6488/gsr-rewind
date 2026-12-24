@@ -8,7 +8,7 @@ Icon=gsr-rewind
 Terminal=false
 Categories=AudioVideo;Video;Recorder;
 Keywords=clip;replay;record;gpu-screen-recorder;trim;
-StartupWMClass=gsr-rewind
+StartupWMClass=io.github.gsrrewind
 Actions=save;
 
 [Desktop Action save]

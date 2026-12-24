@@ -18,7 +18,7 @@ There's a PKGBUILD in `packaging/arch/`. It isn't on the AUR. You build the pack
 
 ```sh
 cd packaging/arch
-makepkg -si                                                        # clones the repo over SSH
+makepkg -si
 # or build from your local checkout instead:
 REWIND_SRC="git+file://$(realpath ../..)" makepkg -si
 ```
