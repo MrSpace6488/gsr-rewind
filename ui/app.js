@@ -619,7 +619,9 @@ async function openTrim(path) {
   $('#trim-progress').hidden = true;
   $$('.q-item').forEach((q) => q.classList.toggle('active', q.dataset.path === path));
   $$('#mode-seg button').forEach((b) => b.classList.toggle('active', b.dataset.m === t.mode));
+  tv.pause();
   tv.src = fileSrc(path);
+  playIcon();
   tv.volume = Number(localStorage.volume ?? 0.8);
   $('#t-vol').value = tv.volume;
 
@@ -755,8 +757,7 @@ tv.addEventListener('error', () => {
   requestAnimationFrame(raf);
 })();
 const playIcon = () => $('#t-play-icon').setAttribute('d', tv.paused ? 'M8 5v14l11-7z' : 'M6 5h4v14H6zm8 0h4v14h-4z');
-tv.addEventListener('play', playIcon);
-tv.addEventListener('pause', playIcon);
+for (const ev of ['play', 'playing', 'pause', 'ended', 'emptied', 'loadstart', 'abort']) tv.addEventListener(ev, playIcon);
 function togglePlay() {
   const t = state.trim;
   if (tv.paused) {
