@@ -545,3 +545,22 @@ input[type="checkbox"] { accent-color: var(--red); width: 15px; height: 15px; }
 .chip button:hover { background: var(--red); color: #fff; }
 .set-row a { color: var(--red-hover); text-decoration: none; }
 .set-row a:hover { text-decoration: underline; }
+
+/* drag & drop */
+.card.dragging { opacity: 0.35; }
+.drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  display: flex; align-items: center; gap: 8px;
+  max-width: 260px;
+  padding: 5px 12px 5px 5px;
+  border-radius: 9px;
+  background: rgba(22, 22, 24, 0.72);
+  border: 1px solid var(--red);
+  color: var(--text);
+  font-size: 12px; font-weight: 500;
+  pointer-events: none;
+  opacity: 0.85;
+}
+.dg-thumb { width: 48px; height: 27px; border-radius: 5px; background: #000 center / cover; flex-shrink: 0; }
+.dg-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -408,7 +408,25 @@ grid.addEventListener('dragstart', (e) => {
   const paths = state.selected.has(card.dataset.path) ? [...state.selected] : [card.dataset.path];
   e.dataTransfer.setData('application/x-gsr-rewind', JSON.stringify(paths));
   e.dataTransfer.effectAllowed = 'move';
+
+  // Compact, translucent drag preview instead of a snapshot of the whole card. It hangs
+  // below-right of the cursor so the category under the pointer stays visible.
+  const clip = clipByPath(card.dataset.path);
+  const ghost = document.createElement('div');
+  ghost.className = 'drag-ghost';
+  const thumb = card.querySelector('.thumb')?.style.backgroundImage || '';
+  ghost.innerHTML = `<span class="dg-thumb" style="background-image:${thumb.replace(/"/g, "'")}"></span>`
+    + `<span class="dg-text">${paths.length > 1 ? `${paths.length} clips` : esc(clip?.name ?? '')}</span>`;
+  // WebKit snapshots the element, so it must be on screen for a moment.
+  ghost.style.left = e.clientX + 'px';
+  ghost.style.top = e.clientY + 'px';
+  document.body.appendChild(ghost);
+  e.dataTransfer.setDragImage(ghost, -16, -16);
+  setTimeout(() => ghost.remove(), 0);
+
+  paths.forEach((p) => $(`.card[data-path="${CSS.escape(p)}"]`)?.classList.add('dragging'));
 });
+grid.addEventListener('dragend', () => $$('.card.dragging').forEach((c) => c.classList.remove('dragging')));
 grid.addEventListener('contextmenu', (e) => {
   const card = e.target.closest('.card');
   if (!card) return;
