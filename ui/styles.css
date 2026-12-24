@@ -107,7 +107,8 @@ button, input, select { font: inherit; color: inherit; }
   font-size: 13px;
   white-space: nowrap;
 }
-.game-pill { color: var(--text); max-width: 260px; }
+.game-pill { color: var(--text); max-width: 260px; cursor: pointer; }
+.game-pill:hover { border-color: var(--border-2); }
 .game-pill span { overflow: hidden; text-overflow: ellipsis; }
 .game-pill svg { color: var(--red); flex-shrink: 0; }
 .rec-pill { cursor: pointer; }
@@ -526,3 +527,21 @@ input[type="checkbox"] { accent-color: var(--red); width: 15px; height: 15px; }
   text-align: center;
   color: var(--text);
 }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 26px; padding: 0 4px 0 10px;
+  border-radius: 13px;
+  background: var(--surface-3);
+  border: 1px solid var(--border-2);
+  font-size: 12px;
+}
+.chip button {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: none; background: transparent; color: var(--muted);
+  cursor: pointer; font-size: 10px; line-height: 18px; padding: 0;
+}
+.chip button:hover { background: var(--red); color: #fff; }
+.set-row a { color: var(--red-hover); text-decoration: none; }
+.set-row a:hover { text-decoration: underline; }

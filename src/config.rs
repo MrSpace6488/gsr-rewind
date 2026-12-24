@@ -127,29 +127,27 @@ pub struct DetectionSettings {
     pub steam: bool,
     pub wine: bool,
     pub rules: Vec<Rule>,
+    /// User additions: executable names (partial match) or game names (exact match)
+    /// that never count as a game. See BUILTIN_IGNORE for the built-in ones.
     pub ignore: Vec<String>,
 }
 
+/// Launchers, helpers and Wine services that never count as a game. Always applied;
+/// `DetectionSettings::ignore` only holds the user's own additions.
+pub const BUILTIN_IGNORE: &[&str] = &[
+    "steam.exe", "steamwebhelper.exe", "explorer.exe", "services.exe", "winedevice.exe",
+    "plugplay.exe", "svchost.exe", "rpcss.exe", "conhost.exe", "start.exe", "tabtip.exe",
+    "rundll32.exe", "winemenubuilder.exe", "crashpad_handler.exe", "unitycrashhandler64.exe",
+    "unitycrashhandler32.exe", "easyanticheat", "battleye", "beservice", "steamerrorreporter",
+    "iscriptevaluator.exe", "wineboot.exe", "cmd.exe", "regedit.exe", "msiexec.exe",
+    "epicgameslauncher", "epicwebhelper", "galaxyclient", "eosoverlay", "upc.exe",
+    "uplaywebcore", "ealauncher", "eadesktop", "battle.net", "agent.exe", "setup.exe",
+    "installer", "redist", "vc_redist", "dxsetup", "dotnet",
+];
+
 impl Default for DetectionSettings {
     fn default() -> Self {
-        let ignore = [
-            "steam.exe", "steamwebhelper.exe", "explorer.exe", "services.exe", "winedevice.exe",
-            "plugplay.exe", "svchost.exe", "rpcss.exe", "conhost.exe", "start.exe", "tabtip.exe",
-            "rundll32.exe", "winemenubuilder.exe", "crashpad_handler.exe", "unitycrashhandler64.exe",
-            "unitycrashhandler32.exe", "easyanticheat", "battleye", "beservice", "steamerrorreporter",
-            "iscriptevaluator.exe", "wineboot.exe", "cmd.exe", "regedit.exe", "msiexec.exe",
-            "epicgameslauncher", "epicwebhelper", "galaxyclient", "eosoverlay", "upc.exe",
-            "uplaywebcore", "ealauncher", "eadesktop", "battle.net", "agent.exe", "setup.exe",
-            "installer", "redist", "vc_redist", "dxsetup", "dotnet",
-        ];
-        Self {
-            enabled: true,
-            auto_categorize: true,
-            steam: true,
-            wine: true,
-            rules: vec![],
-            ignore: ignore.iter().map(|s| s.to_string()).collect(),
-        }
+        Self { enabled: true, auto_categorize: true, steam: true, wine: true, rules: vec![], ignore: vec![] }
     }
 }
 
@@ -246,6 +244,9 @@ fn migrate(mut v: serde_json::Value) -> serde_json::Value {
         }
         rec.remove("audioCustom");
     }
+    if let Some(ign) = v.pointer_mut("/detection/ignore").and_then(|i| i.as_array_mut()) {
+        ign.retain(|e| e.as_str().map(|x| !BUILTIN_IGNORE.contains(&x.trim().to_lowercase().as_str())).unwrap_or(false));
+    }
     v
 }
 
@@ -265,6 +266,9 @@ mod tests {
         assert!(s.recorder.separate_tracks);
         let s = parse(r#"{"recorder":{"audioMode":"none"}}"#);
         assert!(!s.recorder.desktop_audio && s.recorder.microphone.is_empty());
+        // built-in ignores stored by older versions are dropped, user additions kept
+        let s = parse(r#"{"detection":{"ignore":["steam.exe","wallpaper64.exe","battleye","Wallpaper Engine"]}}"#);
+        assert_eq!(s.detection.ignore, vec!["wallpaper64.exe", "Wallpaper Engine"]);
         // new-style settings are left alone
         let s = parse(r#"{"recorder":{"desktopAudio":false,"microphone":"usb-mic"}}"#);
         assert!(!s.recorder.desktop_audio && s.recorder.microphone == "usb-mic");

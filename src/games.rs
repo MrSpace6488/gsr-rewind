@@ -198,14 +198,16 @@ impl Detector {
     /// Scans running processes right now.
     pub fn scan(&self, s: &DetectionSettings) -> Option<Detected> {
         let procs = read_procs(s.steam);
+        let user: Vec<String> = s.ignore.iter().map(|i| i.trim().to_lowercase()).filter(|i| !i.is_empty()).collect();
+        // executable names: partial match on the process name / Windows exe
         let ignored = |p: &Proc| {
             let a0 = p.cmdline.first().map(|x| win_basename(x).to_lowercase()).unwrap_or_default();
             let c = p.comm.to_lowercase();
-            s.ignore.iter().any(|i| {
-                let i = i.to_lowercase();
-                !i.is_empty() && (a0.contains(&i) || c.contains(&i))
-            })
+            crate::config::BUILTIN_IGNORE.iter().map(|x| x.to_string()).chain(user.iter().cloned())
+                .any(|i| a0.contains(&i) || c.contains(&i))
         };
+        // game names (e.g. a Steam app like "Wallpaper Engine"): exact match
+        let ignored_name = |n: &str| user.iter().any(|i| *i == n.to_lowercase());
 
         // 1. user rules
         for rule in &s.rules {
@@ -233,7 +235,7 @@ impl Detector {
                     continue;
                 }
                 if let Some(name) = self.steam_name(id) {
-                    if is_tool_name(&name) {
+                    if is_tool_name(&name) || ignored_name(&name) || ignored(p) {
                         continue;
                     }
                     let d = Detected { game: name, source: "steam".into(), process: p.comm.clone(), pid: p.pid };
@@ -263,7 +265,7 @@ impl Detector {
                     continue;
                 }
                 let name = pretty_exe(if base.to_lowercase().ends_with(".exe") { base } else { &p.comm });
-                if name.is_empty() {
+                if name.is_empty() || ignored_name(&name) {
                     continue;
                 }
                 let d = Detected { game: name, source: "wine".into(), process: base.to_string(), pid: p.pid };

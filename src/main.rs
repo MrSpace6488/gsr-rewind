@@ -335,6 +335,7 @@ struct SystemInfo {
     capture_options: Vec<(String, String)>,
     audio_devices: Vec<(String, String)>,
     microphones: Vec<(String, String)>,
+    builtin_ignore: Vec<&'static str>,
     autostart: bool,
     legacy_autostart: Vec<autostart::LegacyEntry>,
     desktop: String,
@@ -385,6 +386,7 @@ async fn system_info() -> SystemInfo {
         notify_send: which("notify-send").is_some(),
         capture_options: recorder::capture_options(),
         microphones: recorder::microphones(&devices),
+        builtin_ignore: config::BUILTIN_IGNORE.to_vec(),
         audio_devices: devices,
         autostart: autostart::is_enabled(),
         legacy_autostart: autostart::legacy_entries(),
@@ -515,6 +517,32 @@ async fn detect_now(app: AppHandle) -> Option<Detected> {
     let d = st.detector.tick(&st.settings().detection);
     *st.current_game.lock().unwrap() = d.clone();
     d
+}
+
+/// "Not a game": ignores what's detected right now. Steam apps are ignored by name, Wine
+/// programs by executable. Returns the user's ignore list.
+#[tauri::command]
+async fn ignore_detected(app: AppHandle) -> Result<Vec<String>, String> {
+    let st = app.state::<AppState>();
+    let cur = st.current_game.lock().unwrap().clone().ok_or("Nothing is detected right now")?;
+    let entry = match cur.source.as_str() {
+        "steam" => cur.game.clone(),
+        "wine" => cur.process.to_lowercase(),
+        _ => return Err("This was matched by one of your rules; remove the rule instead".into()),
+    };
+    let list = {
+        let mut s = st.settings.lock().unwrap();
+        if !s.detection.ignore.iter().any(|i| i.eq_ignore_ascii_case(&entry)) {
+            s.detection.ignore.push(entry);
+        }
+        let _ = save_json("settings.json", &*s);
+        s.detection.ignore.clone()
+    };
+    let d = st.detector.tick(&st.settings().detection);
+    *st.current_game.lock().unwrap() = d.clone();
+    let _ = app.emit("game-detected", &d);
+    let _ = app.emit("settings-changed", ());
+    Ok(list)
 }
 
 #[tauri::command]
@@ -884,7 +912,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_settings, default_settings, save_settings, system_info, media_base, hotkey_status, hotkey_setup, hotkey_configure, open_shortcut_settings, test_sound, set_autostart, disable_legacy_autostart,
             recorder_status, recorder_start, recorder_stop, recorder_restart, recorder_take_over, recorder_save,
-            current_game, detect_now, list_processes,
+            current_game, detect_now, ignore_detected, list_processes,
             library_scan, thumbnail, filmstrip, probe, keyframes, move_clips, rename_clip, trash_clips,
             set_trimmed, create_category, rename_category, delete_category, show_in_folder, open_external,
             trim_clip,

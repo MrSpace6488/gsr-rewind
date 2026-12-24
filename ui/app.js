@@ -186,6 +186,18 @@ $('#rec-pill').addEventListener('click', async () => {
 $('#save-btn').addEventListener('click', async () => {
   try { await invoke('recorder_save'); toast('Saving replay…', state.game ? state.game.game : ''); } catch (e) { fail(e); }
 });
+$('#game-pill').addEventListener('click', (e) => {
+  const g = state.game;
+  if (!g) return;
+  const r = $('#game-pill').getBoundingClientRect();
+  contextMenu(r.left, r.bottom + 6, [
+    { label: `${g.game} · ${g.source}${g.process ? ' · ' + g.process : ''}` },
+    g.source === 'rule'
+      ? { text: 'Edit rules…', action: () => setTab('settings') }
+      : { text: 'Not a game', action: notAGame },
+    { text: 'Detection settings…', action: () => setTab('settings') },
+  ]);
+});
 function renderGame() {
   const g = state.game;
   $('#game-pill').hidden = !g;
@@ -847,6 +859,41 @@ const row = (label, help, ctl) => `<div class="set-row"><div class="lbl"><b>${la
 const v_ = (id) => $('#' + id).value;
 const sw = (id, on) => `<label class="switch"><input type="checkbox" id="${id}"${on ? ' checked' : ''}/><span></span></label>`;
 let settingsDirty = false;
+let ignoreList = [];
+
+/** "Not games" chips: the user's own ignore entries + an Add button. */
+function renderIgnoreChips() {
+  const el = $('#ign-chips');
+  if (!el) return;
+  el.innerHTML = ignoreList.map((x, i) => `<span class="chip">${esc(x)}<button title="Remove" data-i="${i}">✕</button></span>`).join('')
+    + `<button class="btn small" id="ign-add">Add…</button>`;
+  $$('#ign-chips .chip button').forEach((b) => b.addEventListener('click', () => {
+    ignoreList.splice(Number(b.dataset.i), 1);
+    settingsDirty = true;
+    renderIgnoreChips();
+  }));
+  $('#ign-add').addEventListener('click', async () => {
+    const name = await pickProcess('Ignore a program', 'Type a name, or pick a running program');
+    if (name && !ignoreList.some((x) => x.toLowerCase() === name.toLowerCase())) {
+      ignoreList.push(name);
+      settingsDirty = true;
+      renderIgnoreChips();
+    }
+  });
+}
+
+/** "Not a game": ignore whatever is detected right now. */
+async function notAGame() {
+  const g = state.game;
+  if (!g) return;
+  try {
+    const list = await invoke('ignore_detected');
+    ignoreList = [...list];
+    if (state.settings) state.settings.detection.ignore = [...list];
+    renderIgnoreChips();
+    toast('Ignored', `${g.game} won't count as a game anymore. Undo under Settings → Game detection.`);
+  } catch (e) { fail(e); }
+}
 
 const saveCmd = (sys) => (!sys.exe || sys.exe === '/usr/bin/gsr-rewind' ? 'gsr-rewind' : sys.exe) + ' --save';
 
@@ -942,7 +989,7 @@ async function renderSettings() {
     </div></div>
 
     <div class="set-group"><h3>Game detection</h3><div class="set-card">
-      ${row('Detect running games', 'Checks running processes every few seconds, like Discord does. Detected now: <b id="det-now">…</b>', sw('d-enabled', d.enabled))}
+      ${row('Detect running games', 'Checks running processes every few seconds, like Discord does.<br>Detected now: <b id="det-now">…</b> <a href="#" id="det-notgame" hidden>Not a game</a>', sw('d-enabled', d.enabled))}
       ${row('Auto-categorize clips', 'Moves new clips into a folder named after the game.', sw('d-auto', d.autoCategorize))}
       ${row('Steam games', 'Reads the Steam app id of running games (native, Flatpak or Snap Steam).', sw('d-steam', d.steam))}
       ${row('Wine / Proton / Lutris / Heroic', 'Treats running Windows .exe programs as games, named after the executable.', sw('d-wine', d.wine))}
@@ -954,7 +1001,11 @@ async function renderSettings() {
           <button class="btn small" id="rule-from-proc">Add from running process…</button>
         </div>
       </div>
-      ${row('Ignored executables', 'Launchers and helpers that should never count as a game (comma separated, partial match).', `<input id="d-ignore" class="wide" value="${esc(d.ignore.join(', '))}"/>`)}
+      <div class="set-row" style="display:block">
+        <div class="lbl" style="margin-bottom:10px"><b>Not games</b><small>Programs that should never count as a game. Common launchers and helpers are already ignored (<a href="#" id="ign-builtin">${sys.builtinIgnore.length} built-in</a>). Tip: click the game name in the top bar and choose <i>Not a game</i>.</small></div>
+        <div class="chips" id="ign-chips"></div>
+        <div class="muted small" id="ign-builtin-list" hidden style="margin-top:8px"></div>
+      </div>
     </div></div>
 
     <div class="set-group"><h3>Trimming</h3><div class="set-card">
@@ -977,7 +1028,26 @@ async function renderSettings() {
 
   renderRules(d.rules);
   updateRecorderCard();
-  invoke('detect_now').then((g) => { const el = $('#det-now'); if (el) el.textContent = g ? `${g.game} (${g.source})` : 'nothing'; });
+  ignoreList = [...d.ignore];
+  renderIgnoreChips();
+  $('#ign-builtin').addEventListener('click', (e) => {
+    e.preventDefault();
+    const el = $('#ign-builtin-list');
+    el.hidden = !el.hidden;
+    el.textContent = sys.builtinIgnore.join(', ');
+  });
+  const showDetected = (g) => {
+    const el = $('#det-now');
+    if (!el) return;
+    el.textContent = g ? `${g.game} (${g.source})` : 'nothing';
+    $('#det-notgame').hidden = !(g && g.source !== 'rule');
+  };
+  invoke('detect_now').then(showDetected);
+  $('#det-notgame').addEventListener('click', async (e) => {
+    e.preventDefault();
+    await notAGame();
+    showDetected(state.game);
+  });
   settingsDirty = false;
 
   const form = $('#settings-form');
@@ -1051,11 +1121,13 @@ function addRuleRow(r) {
   $('#rules').appendChild(div);
   return div;
 }
-async function pickProcessRule() {
+/** Running-process picker; typing a name and pressing OK works too. */
+async function pickProcess(title, placeholder = 'Filter processes…', allowText = true) {
   const procs = await invoke('list_processes');
-  const html = `<input id="dlg-input" placeholder="Filter processes…"/><div class="pick-list" id="proc-list"></div>`;
-  const chosen = await dialog({
-    title: 'Pick a running process', html, okText: null,
+  const html = `<input id="dlg-input" placeholder="${esc(placeholder)}"/><div class="pick-list" id="proc-list"></div>`;
+  return dialog({
+    title, html, okText: allowText ? 'Add' : null,
+    value: () => $('#dlg-input').value.trim() || null,
     onOpen: (close) => {
       const render = () => {
         const q = $('#dlg-input').value.toLowerCase();
@@ -1067,6 +1139,9 @@ async function pickProcessRule() {
       render();
     },
   });
+}
+async function pickProcessRule() {
+  const chosen = await pickProcess('Pick a running process', 'Filter processes…', false);
   if (!chosen) return;
   const row = addRuleRow({ match: chosen, game: chosen.replace(/\.exe$/i, '') });
   row.querySelector('.r-game').focus();
@@ -1110,7 +1185,7 @@ async function saveSettings() {
   s.app.closeToTray = c('a-tray');
   Object.assign(s.detection, {
     enabled: c('d-enabled'), autoCategorize: c('d-auto'), steam: c('d-steam'), wine: c('d-wine'),
-    ignore: v('d-ignore').split(',').map((x) => x.trim()).filter(Boolean),
+    ignore: [...ignoreList],
     rules: $$('#rules .rule-row').map((r) => ({ match: r.querySelector('.r-match').value.trim(), game: r.querySelector('.r-game').value.trim() })).filter((r) => r.match && r.game),
   });
   Object.assign(s.trim, { mode: v('t-mode'), afterTrim: v('t-after'), encoder: v('t-enc'), quality: parseInt(v('t-q')) || 20 });
@@ -1132,6 +1207,10 @@ async function saveSettings() {
 listen('recorder-status', (e) => { state.status = e.payload; renderStatus(); });
 listen('game-detected', (e) => { state.game = e.payload; renderGame(); });
 listen('library-changed', refreshLibrary);
+listen('settings-changed', async () => {
+  state.settings = await invoke('get_settings');
+  if (state.tab === 'settings' && !settingsDirty) renderSettings();
+});
 listen('hotkey-changed', (e) => {
   state.hotkey = { ...(state.hotkey || {}), trigger: e.payload };
   renderSaveTitle();
