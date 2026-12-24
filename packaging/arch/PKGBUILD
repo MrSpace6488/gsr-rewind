@@ -1,6 +1,6 @@
 # Maintainer: MrSpace6488
 pkgname=gsr-rewind-git
-pkgver=0.1.0.r15.edb8b7c
+pkgver=0.1.0.r17.cd00a63
 pkgrel=1
 pkgdesc="All-in-one GUI for gpu-screen-recorder: replay buffer, clip library with game detection, and trimmer"
 arch=('x86_64' 'aarch64')
