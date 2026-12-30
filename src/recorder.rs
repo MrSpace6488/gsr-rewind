@@ -44,7 +44,7 @@ pub fn find_gsr_pids() -> Vec<u32> {
     out
 }
 
-const FLATPAK_ID: &str = "com.dec05eba.gpu_screen_recorder";
+pub const FLATPAK_ID: &str = "com.dec05eba.gpu_screen_recorder";
 
 /// How to run gpu-screen-recorder: the native binary on PATH, or the Flatpak
 /// (common on Ubuntu/Fedora/immutable distros) as a fallback.
@@ -52,26 +52,53 @@ pub fn gsr_command() -> Option<Command> {
     if which("gpu-screen-recorder").is_some() {
         return Some(Command::new("gpu-screen-recorder"));
     }
-    if which("flatpak").is_some() {
-        let installed = Command::new("flatpak")
-            .args(["info", FLATPAK_ID])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if installed {
-            let mut c = Command::new("flatpak");
-            c.args(["run", "--command=gpu-screen-recorder", FLATPAK_ID]);
-            return Some(c);
-        }
+    if crate::gsrsetup::flatpak_scope().is_some() {
+        let mut c = Command::new("flatpak");
+        c.args(["run", "--command=gpu-screen-recorder", FLATPAK_ID]);
+        return Some(c);
     }
     None
 }
 
+static AVAIL: Mutex<Option<bool>> = Mutex::new(None);
+
 pub fn gsr_available() -> bool {
-    static AVAIL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *AVAIL.get_or_init(|| gsr_command().is_some())
+    if let Some(a) = *AVAIL.lock().unwrap() {
+        return a;
+    }
+    refresh_gsr()
+}
+
+/// Looks for gpu-screen-recorder again (after an install).
+pub fn refresh_gsr() -> bool {
+    let a = gsr_command().is_some();
+    *AVAIL.lock().unwrap() = Some(a);
+    a
+}
+
+/// Parent pid from /proc/<pid>/stat (the field after the parenthesised comm).
+fn parent_pid(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// Recorder processes started under `root` (the Flatpak's recorder runs inside
+/// `flatpak run` -> bwrap, so it is a descendant, not our direct child).
+fn gsr_descendants(root: u32) -> Vec<u32> {
+    find_gsr_pids()
+        .into_iter()
+        .filter(|&pid| {
+            let mut p = pid;
+            for _ in 0..16 {
+                match parent_pid(p) {
+                    Some(pp) if pp == root => return true,
+                    Some(pp) if pp > 1 => p = pp,
+                    _ => return false,
+                }
+            }
+            false
+        })
+        .collect()
 }
 
 fn signal(pid: u32, sig: i32) -> bool {
@@ -254,11 +281,9 @@ impl Recorder {
         if let Some(mut c) = child {
             signal(c.id(), libc::SIGINT);
             // With the Flatpak, our child is the `flatpak run` wrapper; signal the real
-            // recorder too. (start() refuses while a foreign recorder runs, so these are ours.)
-            for pid in find_gsr_pids() {
-                if pid != c.id() {
-                    signal(pid, libc::SIGINT);
-                }
+            // recorder inside it too, and only that one.
+            for pid in gsr_descendants(c.id()) {
+                signal(pid, libc::SIGINT);
             }
             for _ in 0..50 {
                 if let Ok(Some(_)) = c.try_wait() {
@@ -273,14 +298,17 @@ impl Recorder {
 
     /// Stops any gpu-screen-recorder that isn't ours (e.g. an old autostart script).
     pub fn stop_external(&self) {
-        let own = self.child.lock().unwrap().as_ref().map(|c| c.id());
+        let own: Vec<u32> = match self.child.lock().unwrap().as_ref() {
+            Some(c) => std::iter::once(c.id()).chain(gsr_descendants(c.id())).collect(),
+            None => vec![],
+        };
         for pid in find_gsr_pids() {
-            if Some(pid) != own {
+            if !own.contains(&pid) {
                 signal(pid, libc::SIGINT);
             }
         }
         for _ in 0..50 {
-            if find_gsr_pids().iter().all(|p| Some(*p) == own) {
+            if find_gsr_pids().iter().all(|p| own.contains(p)) {
                 return;
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -324,5 +352,32 @@ mod tests {
         assert!(audio_sources(&rs(false, "", false), &devs).is_empty());
         // unplugged mic -> default mic
         assert_eq!(audio_sources(&rs(true, "gone-mic", false), &devs), vec!["default_output|default_input"]);
+    }
+
+    #[test]
+    fn ppid() {
+        let me = std::process::id();
+        assert_eq!(parent_pid(me), Some(unsafe { libc::getppid() } as u32));
+    }
+
+    #[test]
+    fn descendants_only() {
+        // wrapper -> subshell -> process named gpu-screen-recorder, like flatpak run -> bwrap -> gsr
+        let mut wrapper = Command::new("bash")
+            .args(["-c", "(exec -a gpu-screen-recorder sleep 30) & wait"])
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let ours = gsr_descendants(wrapper.id());
+        let all = find_gsr_pids();
+        let _ = wrapper.kill();
+        for pid in &ours {
+            signal(*pid, libc::SIGKILL);
+        }
+        let _ = wrapper.wait();
+        assert_eq!(ours.len(), 1, "ours={ours:?} all={all:?}");
+        // it is one of the recorders find_gsr_pids sees; any others (e.g. one the user runs) are left alone
+        assert!(all.contains(&ours[0]));
+        eprintln!("recorders seen: {}, ours: {}", all.len(), ours.len());
     }
 }

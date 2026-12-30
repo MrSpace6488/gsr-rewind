@@ -170,13 +170,14 @@ function renderStatus() {
   else if (s.state === 'missing') { pill.classList.add('missing'); text = 'gpu-screen-recorder missing'; }
   else if (s.error) { pill.classList.add('error'); text = 'Replay stopped'; }
   $('#rec-text').textContent = text;
-  pill.title = s.error || ({ running: 'Replay buffer running. Click to stop.', external: 'A gpu-screen-recorder started outside Rewind is running. Click to take over.', stopped: 'Click to start the replay buffer.' }[s.state] || '');
+  pill.title = s.state === 'missing' ? 'Click to set up gpu-screen-recorder.' : s.error || ({ running: 'Replay buffer running. Click to stop.', external: 'A gpu-screen-recorder started outside Rewind is running. Click to take over.', stopped: 'Click to start the replay buffer.' }[s.state] || '');
   $('#save-btn').disabled = !(s.state === 'running' || s.state === 'external');
   if (state.tab === 'settings') updateRecorderCard();
 }
 $('#rec-pill').addEventListener('click', async () => {
   const s = state.status?.state;
   try {
+    if (s === 'missing') { setTab('settings'); setTimeout(() => $('#gsr-setup')?.scrollIntoView({ block: 'center' }), 400); return; }
     if (s === 'running') await invoke('recorder_stop');
     else if (s === 'external') {
       if (await confirmBox('Take over replay buffer?', 'Another gpu-screen-recorder is running (for example from an old autostart script). Rewind will stop it and start its own replay buffer with your settings. Anything in the current buffer is lost.', 'Take over')) await invoke('recorder_take_over');
@@ -965,6 +966,79 @@ function micOptions(mics, cur) {
   return html;
 }
 
+// Getting gpu-screen-recorder installed (and, for the Flatpak, allowed to capture).
+function gsrSetupHtml(sys) {
+  const g = sys.gsrSetup;
+  const cmdLine = (cmd) => `<div class="setup-cmd"><span class="code">${esc(cmd)}</span><button class="btn small" data-copy="${esc(cmd)}">Copy</button></div>`;
+  if (sys.gsr) {
+    if (g.source !== 'flatpak' || state.settings.recorder.captureTarget === 'portal') return '';
+    if (g.flatpakScope === 'user') return `
+      <div class="banner" id="gsr-setup"><div class="grow"><b>GPU Screen Recorder is installed for your user only.</b><br>
+      <span class="muted small">That version can't record a monitor directly. Choose <i>Desktop portal</i> under Capture below, or reinstall it system-wide.</span></div></div>`;
+    if (g.captureReady === false) return `
+      <div class="banner" id="gsr-setup"><div class="grow"><b>One more step: allow screen capture</b><br>
+      <span class="muted small">The Flatpak needs a one-time permission to record your monitor. Your system asks for your password once; after that, recording starts without asking.</span>
+      <div class="setup-progress muted small" id="gsr-progress"></div></div>
+      <button class="btn primary" id="gsr-allow">Allow screen capture</button></div>`;
+    return '';
+  }
+  let how = '';
+  if (g.nativeCmd) how += `<div class="small">Install it from your distro's repositories:</div>${cmdLine(g.nativeCmd)}`;
+  if (g.flatpakCli) {
+    how += `<div class="setup-actions"><button class="btn ${g.nativeCmd ? '' : 'primary'}" id="gsr-install">Install via Flatpak</button>
+      <span class="muted small">From Flathub. If it's your first Flatpak, this can be a 1 GB+ download.</span></div>`;
+  } else {
+    how += g.flatpakInstallCmd
+      ? `<div class="small">${g.nativeCmd ? 'Or install' : 'Install'} Flatpak, then come back to install GPU Screen Recorder from Flathub with one click:</div>${cmdLine(g.flatpakInstallCmd)}`
+      : `<div class="small">${g.nativeCmd ? 'Or set' : 'Set'} up Flatpak (<a href="#" data-ext="https://flathub.org/setup">flathub.org/setup</a>), then come back to install GPU Screen Recorder with one click.</div>`;
+  }
+  return `
+    <div class="banner setup" id="gsr-setup"><div class="grow">
+      <b>Rewind needs gpu-screen-recorder to record.</b>${g.distro ? ` <span class="muted small">(${esc(g.distro)})</span>` : ''}
+      ${how}
+      <div class="setup-progress muted small" id="gsr-progress"></div>
+    </div><button class="btn" id="gsr-recheck">Check again</button></div>`;
+}
+
+function wireGsrSetup() {
+  $$('[data-copy]').forEach((b) => b.addEventListener('click', () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Copied'))));
+  $$('[data-ext]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); invoke('open_external', { path: a.dataset.ext }).catch(fail); }));
+  $('#gsr-recheck')?.addEventListener('click', async () => {
+    await renderSettings();
+    toast(state.sys.gsr ? 'gpu-screen-recorder found' : 'Still not installed');
+  });
+  $('#gsr-install')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true; btn.textContent = 'Installing…';
+    $('#gsr-recheck').disabled = true;
+    try {
+      await invoke('install_gsr_flatpak');
+      toast('GPU Screen Recorder installed');
+      await renderSettings();
+    } catch (err) {
+      $('#gsr-progress').textContent = '';
+      btn.disabled = false; btn.textContent = 'Install via Flatpak';
+      $('#gsr-recheck').disabled = false;
+      fail(err);
+    }
+  });
+  $('#gsr-allow')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    $('#gsr-progress').textContent = 'Waiting for your password…';
+    try {
+      await invoke('setup_gsr_capture');
+      toast('Screen capture allowed');
+      await renderSettings();
+    } catch (err) {
+      $('#gsr-progress').textContent = '';
+      btn.disabled = false;
+      fail(err);
+    }
+  });
+}
+listen('gsr-install', (e) => { const p = $('#gsr-progress'); if (p) p.textContent = e.payload.line; });
+
 async function renderSettings() {
   const s = state.settings = await invoke('get_settings');
   state.sys = await invoke('system_info');
@@ -976,9 +1050,10 @@ async function renderSettings() {
   const legacy = sys.legacyAutostart.map((l) => `
     <div class="banner"><div class="grow"><b>${esc(l.name || 'Autostart entry')}</b> also starts gpu-screen-recorder at login.<br><span class="muted small">${esc(l.file)}</span></div>
     <button class="btn" data-legacy="${esc(l.file)}">Disable it</button></div>`).join('');
-  const missing = [!sys.gsr && 'gpu-screen-recorder', !sys.ffmpeg && 'ffmpeg', !sys.ffprobe && 'ffprobe'].filter(Boolean);
+  const missing = [!sys.ffmpeg && 'ffmpeg', !sys.ffprobe && 'ffprobe'].filter(Boolean);
 
   $('#settings-form').innerHTML = `
+    ${gsrSetupHtml(sys)}
     ${missing.length ? `<div class="banner"><div class="grow"><b>Missing:</b> ${missing.join(', ')}. Install with your distro's package manager. See the README.</div></div>` : ''}
     ${legacy}
     <div class="set-group"><h3>Replay buffer</h3><div class="set-card">
@@ -1111,6 +1186,7 @@ async function renderSettings() {
   });
   $('#copy-cmd').addEventListener('click', () => navigator.clipboard.writeText(saveCmd(sys)).then(() => toast('Copied')));
   renderHotkey();
+  wireGsrSetup();
   $('#a-login').addEventListener('change', async (e) => {
     try { e.target.checked = await invoke('set_autostart', { on: e.target.checked }); toast(e.target.checked ? 'Rewind starts at login' : 'Removed from autostart'); } catch (err) { fail(err); }
   });
@@ -1177,10 +1253,11 @@ function updateRecorderCard() {
     running: ['ok', `Recording into a ${s.replaySeconds}s buffer (pid ${s.pid})`, `<button class="btn small" data-rec="restart">Restart</button><button class="btn small" data-rec="stop">Stop</button>`],
     external: ['warn', `Started outside Rewind (pid ${s.pid})`, `<button class="btn small primary" data-rec="takeover">Take over</button>`],
     stopped: [s.error ? 'bad' : '', s.error ? 'Stopped. ' + s.error : 'Stopped', `<button class="btn small primary" data-rec="start">Start</button>`],
-    missing: ['bad', 'gpu-screen-recorder is not installed', ''],
+    missing: ['bad', 'gpu-screen-recorder is not installed', `<button class="btn small primary" data-rec="setup">Set up</button>`],
   }[s.state] || ['', s.state, ''];
   el.innerHTML = `<span class="status-dot ${map[0]}"></span><span class="muted small" style="max-width:380px">${esc(map[1])}</span>${map[2]}`;
   $$('[data-rec]', el).forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.rec === 'setup') { $('#gsr-setup')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const cmd = { start: 'recorder_start', stop: 'recorder_stop', restart: 'recorder_restart', takeover: 'recorder_take_over' }[b.dataset.rec];
     try { await invoke(cmd); } catch (e) { fail(e); }
   }));

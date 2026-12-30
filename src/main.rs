@@ -4,6 +4,7 @@
 mod autostart;
 mod config;
 mod games;
+mod gsrsetup;
 mod hotkey;
 mod library;
 mod media;
@@ -329,6 +330,7 @@ fn spawn_loops(app: &AppHandle) {
 #[serde(rename_all = "camelCase")]
 struct SystemInfo {
     gsr: bool,
+    gsr_setup: gsrsetup::GsrSetup,
     ffmpeg: bool,
     ffprobe: bool,
     notify_send: bool,
@@ -378,9 +380,12 @@ fn save_settings(app: AppHandle, st: St, settings: Settings) -> Result<bool, Str
 #[tauri::command]
 async fn system_info() -> SystemInfo {
     tauri::async_runtime::spawn_blocking(|| {
+        // re-check, so an install done meanwhile (by Rewind or by hand) is picked up
+        let gsr = recorder::refresh_gsr();
         let devices = recorder::audio_devices();
         SystemInfo {
-        gsr: recorder::gsr_available(),
+        gsr,
+        gsr_setup: gsrsetup::state(),
         ffmpeg: which("ffmpeg").is_some(),
         ffprobe: which("ffprobe").is_some(),
         notify_send: which("notify-send").is_some(),
@@ -497,6 +502,34 @@ async fn recorder_take_over(app: AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     st.recorder.stop_external();
     start_recorder(&app)
+}
+
+#[derive(Serialize, Clone)]
+struct InstallProgress {
+    line: String,
+}
+
+/// One-click install of the GPU Screen Recorder Flatpak from Flathub, streaming
+/// flatpak's output as `gsr-install` events.
+#[tauri::command]
+async fn install_gsr_flatpak(app: AppHandle) -> Result<(), String> {
+    let h = app.clone();
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        gsrsetup::install_flatpak(&mut |line| {
+            let _ = h.emit("gsr-install", InstallProgress { line: line.to_string() });
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    recorder::refresh_gsr();
+    emit_status(&app, true);
+    r
+}
+
+/// Grants the Flatpak's screen-capture helper its permission (one password prompt).
+#[tauri::command]
+async fn setup_gsr_capture() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(gsrsetup::setup_capture).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -914,7 +947,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings, default_settings, save_settings, system_info, media_base, hotkey_status, hotkey_setup, hotkey_configure, open_shortcut_settings, test_sound, set_autostart, disable_legacy_autostart,
-            recorder_status, recorder_start, recorder_stop, recorder_restart, recorder_take_over, recorder_save,
+            recorder_status, recorder_start, recorder_stop, recorder_restart, recorder_take_over, recorder_save, install_gsr_flatpak, setup_gsr_capture,
             current_game, detect_now, ignore_detected, list_processes,
             library_scan, thumbnail, filmstrip, probe, keyframes, move_clips, rename_clip, trash_clips,
             set_trimmed, create_category, rename_category, delete_category, show_in_folder, open_external,

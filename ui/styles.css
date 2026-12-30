@@ -447,6 +447,10 @@ input[type="checkbox"] { accent-color: var(--red); width: 15px; height: 15px; }
   border-radius: var(--radius);
 }
 .banner .grow { flex: 1; }
+.banner.setup { align-items: flex-start; }
+.setup-cmd { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
+.setup-actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.setup-progress { margin-top: 6px; min-height: 1em; font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 640px; }
 .code { font-family: var(--mono); font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 2px 6px; user-select: text; }
 .save-bar {
   position: sticky; bottom: 0;

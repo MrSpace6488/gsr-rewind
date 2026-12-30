@@ -73,6 +73,13 @@ flatpak install flathub com.dec05eba.gpu_screen_recorder
 On other distros, install the Tauri v2 Linux prerequisites
 (<https://v2.tauri.app/start/prerequisites/#linux>) plus the runtime tools above.
 
+**No gpu-screen-recorder package on your distro?** Rewind can install it for you. When it's
+missing, Settings shows an **Install via Flatpak** button that installs GPU Screen Recorder from
+Flathub system-wide. The Flatpak then needs a one-time permission to record your monitor:
+click **Allow screen capture** and enter your password once. Install it system-wide (the
+`flatpak install` default): a `--user` install can only record through the desktop portal,
+because the Flatpak's capture helper expects the system location.
+
 ## Usage
 
 ### Start at login
